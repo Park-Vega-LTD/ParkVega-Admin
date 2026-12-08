@@ -1,5 +1,6 @@
 import { cache } from 'react'
 import { cookies, headers } from 'next/headers'
+import { redirect } from 'next/navigation'
 import { API_URL } from '@/lib/api-url'
 import { forwardedFor } from '@/lib/forwarded'
 import { ACCESS_COOKIE } from '@/lib/session-cookies'
@@ -60,7 +61,10 @@ const requestCorrelationId = cache(() => crypto.randomUUID())
 /**
  * Fetch with the staff session. The proxy has already refreshed an
  * expired session before this render started, and a Server Component can't
- * write cookies, so a 401 here is final: it throws AuthError.
+ * write cookies, so a 401 here is final: the API no longer accepts this
+ * session, so it redirects to /api/auth/expired, which clears the cookies and
+ * sends the user to sign in again. Callers that catch errors must let the
+ * redirect through (unstable_rethrow).
  */
 export async function serverFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const accessToken = (await cookies()).get(ACCESS_COOKIE)?.value
@@ -73,7 +77,7 @@ export async function serverFetch<T>(path: string, options?: RequestInit): Promi
   try {
     return await apiFetch<T>(path, options, accessToken, extra)
   } catch (err) {
-    if (err instanceof ApiError && err.status === 401) throw new AuthError()
+    if (err instanceof ApiError && err.status === 401) redirect('/api/auth/expired')
     throw err
   }
 }

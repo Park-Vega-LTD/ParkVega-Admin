@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 import {
   AlertTriangle,
@@ -66,6 +67,7 @@ async function safeFetch<T>(path: string): Promise<T | null> {
   try {
     return await serverFetch<T>(path, fetchOpts);
   } catch (err) {
+    unstable_rethrow(err); // let serverFetch's sign-in redirect through
     console.error(`[admin overview] failed to fetch ${path}:`, err);
     return null;
   }
