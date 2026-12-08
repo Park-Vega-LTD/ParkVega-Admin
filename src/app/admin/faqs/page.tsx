@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { unstable_rethrow } from "next/navigation";
 
 import { HelpCircle } from "lucide-react";
 
@@ -19,6 +20,7 @@ export default async function AdminFaqsPage() {
   try {
     faqs = await serverFetch<StaffFaq[]>("/content/faqs?include_inactive=true", { cache: "no-store" });
   } catch (caught) {
+    unstable_rethrow(caught);
     error = caught;
   }
 

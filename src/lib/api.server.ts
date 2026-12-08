@@ -1,6 +1,6 @@
 import { cache } from 'react'
 import { cookies, headers } from 'next/headers'
-import { redirect } from 'next/navigation'
+import { redirect, unstable_rethrow } from 'next/navigation'
 import { API_URL } from '@/lib/api-url'
 import { forwardedFor } from '@/lib/forwarded'
 import { ACCESS_COOKIE } from '@/lib/session-cookies'
@@ -79,5 +79,16 @@ export async function serverFetch<T>(path: string, options?: RequestInit): Promi
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) redirect('/api/auth/expired')
     throw err
+  }
+}
+
+/**
+ * For `serverFetch(...).catch(orFallback(x))`: use x when the fetch fails,
+ * but let Next.js control flow (the sign-in redirect on a 401) through.
+ */
+export function orFallback<T>(fallback: T): (err: unknown) => T {
+  return (err) => {
+    unstable_rethrow(err)
+    return fallback
   }
 }

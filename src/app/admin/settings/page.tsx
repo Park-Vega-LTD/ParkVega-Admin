@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { serverFetch } from "@/lib/api.server";
+import { orFallback, serverFetch } from "@/lib/api.server";
 import { getTicketProducts, lowestAdultPrice, mergeSettings } from "@/lib/public-data";
 import { FALLBACK_TICKET_PRICE } from "@/lib/site";
 import type { SiteSettings } from "@/types/api";
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminSettingsPage() {
   const [saved, products] = await Promise.all([
     serverFetch<Partial<SiteSettings>>("/content/settings", { cache: "no-store" }).catch(
-      () => ({}) as Partial<SiteSettings>,
+      orFallback({} as Partial<SiteSettings>),
     ),
     getTicketProducts(),
   ]);

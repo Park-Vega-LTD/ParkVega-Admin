@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { unstable_rethrow } from "next/navigation";
 
 import type { MenuItem, Restaurant } from "@/types/api";
 import { serverFetch } from "@/lib/api.server";
@@ -36,7 +37,8 @@ export default async function AdminRestaurantsPage() {
           `/restaurants/${restaurant.id}/menu`,
         );
         return { ...restaurant, menu };
-      } catch {
+      } catch (err) {
+        unstable_rethrow(err);
         // A single menu failing should not blank the whole admin table.
         return { ...restaurant, menu: [] };
       }

@@ -4,7 +4,7 @@ import { ExternalLink, PenLine, Plus } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { serverFetch } from "@/lib/api.server";
+import { orFallback, serverFetch } from "@/lib/api.server";
 import { isBlogPost, isPublished, postDate } from "@/lib/blog";
 import { publicSiteUrl } from "@/lib/public-site";
 import type { ContentPage } from "@/types/api";
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminBlogPage() {
   const pages = await serverFetch<ContentPage[]>("/content/pages", { cache: "no-store" }).catch(
-    () => [] as ContentPage[],
+    orFallback([] as ContentPage[]),
   );
   const posts = pages.filter(isBlogPost).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 

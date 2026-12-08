@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { AdminEventsManager } from "@/components/parkvega/admin-events-manager";
-import { serverFetch } from "@/lib/api.server";
+import { orFallback, serverFetch } from "@/lib/api.server";
 import { getSiteSettings } from "@/lib/public-data";
 import type { Event } from "@/types/api";
 
@@ -23,7 +23,7 @@ export default async function AdminEventsPage() {
   // A failed fetch degrades to an empty list so the page still renders and the
   // admin can create a new event.
   const [events, settings] = await Promise.all([
-    serverFetch<Event[]>("/events", { cache: "no-store" }).catch(() => [] as Event[]),
+    serverFetch<Event[]>("/events", { cache: "no-store" }).catch(orFallback([] as Event[])),
     getSiteSettings(),
   ]);
 

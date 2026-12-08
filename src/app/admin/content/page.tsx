@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { serverFetch } from "@/lib/api.server";
+import { orFallback, serverFetch } from "@/lib/api.server";
 import type { ContentPage } from "@/types/api";
 
 import { ContentAdmin, type MediaFile } from "./content-admin";
@@ -30,8 +30,8 @@ export const dynamic = "force-dynamic";
  */
 export default async function AdminContentPage() {
   const [pages, media] = await Promise.all([
-    serverFetch<ContentPage[]>("/content/pages").catch(() => [] as ContentPage[]),
-    serverFetch<MediaFile[]>("/content/media").catch(() => [] as MediaFile[]),
+    serverFetch<ContentPage[]>("/content/pages").catch(orFallback([] as ContentPage[])),
+    serverFetch<MediaFile[]>("/content/media").catch(orFallback([] as MediaFile[])),
   ]);
 
   return (
