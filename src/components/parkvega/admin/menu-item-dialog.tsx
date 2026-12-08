@@ -39,6 +39,7 @@ type Values = {
   description: string;
   image_url: string;
   popular: boolean;
+  inStock: boolean;
   badges: MenuItemBadge[];
   includes: string;
 };
@@ -51,42 +52,58 @@ function toValues(item: MenuItem | null): Values {
     description: item?.description ?? "",
     image_url: item?.image_url ?? "",
     popular: item?.popular ?? false,
+    inStock: item?.active ?? true,
     badges: item?.badges ?? [],
     includes: (item?.includes ?? []).join("\n"),
   };
 }
 
 /**
- * Edit one menu item (`PATCH /api/menu-items/:id`): photo, name, section,
- * price, description, "Popular", the printed labels and what a combo comes
- * with. Sold out is the switch in the menu list, not here.
+ * Edit one menu item (`PATCH /api/menu-items/:id`) or, with `item` null and a
+ * `restaurantId`, add one (`POST /api/restaurants/:id/menu-items`): photo,
+ * name, section, price, description, "Popular", the printed labels and what a
+ * combo comes with. When editing, sold out is the switch in the menu list;
+ * a new item can start sold out.
  */
 export function MenuItemDialog({
   item,
+  restaurantId,
+  defaultCategory,
   open,
   onOpenChange,
   onSaved,
 }: {
   item: MenuItem | null;
+  /** Restaurant a new item is added to; used when `item` is null. */
+  restaurantId?: string;
+  /** Menu section prefilled for a new item. */
+  defaultCategory?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (item: MenuItem) => void;
 }) {
   const router = useRouter();
-  const [values, setValues] = React.useState(() => toValues(item));
-  const [last, setLast] = React.useState(item);
-  if (item !== last) {
-    setLast(item);
-    setValues(toValues(item));
+  const isCreate = item === null;
+  const initial = React.useCallback(
+    () => (item ? toValues(item) : { ...toValues(null), category: defaultCategory ?? "" }),
+    [item, defaultCategory],
+  );
+  const [values, setValues] = React.useState(initial);
+  // Start from the item (or a blank form) each time the dialog opens.
+  const [last, setLast] = React.useState({ item, open });
+  if (item !== last.item || open !== last.open) {
+    setLast({ item, open });
+    if (open) setValues(initial());
   }
   const set = <K extends keyof Values>(key: K, value: Values[K]) =>
     setValues((current) => ({ ...current, [key]: value }));
 
   const save = useMutation({
     mutationFn: (next: Values) =>
-      clientFetch<MenuItem>(`/api/menu-items/${item!.id}`, {
-        method: "PATCH",
+      clientFetch<MenuItem>(isCreate ? `/api/restaurants/${restaurantId}/menu-items` : `/api/menu-items/${item!.id}`, {
+        method: isCreate ? "POST" : "PATCH",
         body: JSON.stringify({
+          ...(isCreate ? { active: next.inStock } : {}),
           name: next.name.trim(),
           category: next.category.trim(),
           price: Number(next.price),
@@ -101,7 +118,7 @@ export function MenuItemDialog({
         }),
       }),
     onSuccess: (saved) => {
-      toast.success(`${saved.name} updated.`);
+      toast.success(isCreate ? `${saved.name} added to the menu.` : `${saved.name} updated.`);
       onSaved(saved);
       router.refresh();
       onOpenChange(false);
@@ -132,10 +149,11 @@ export function MenuItemDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{item ? `Edit ${item.name}` : "Edit menu item"}</DialogTitle>
+          <DialogTitle>{item ? `Edit ${item.name}` : "Add menu item"}</DialogTitle>
           <DialogDescription>
-            Changes show on the public menu within a minute. Re-running the menu seed resets price, section, labels
-            and combo contents from the menu data file; photos and descriptions are kept.
+            {isCreate
+              ? "The new item goes to the end of the menu and shows on the public menu within a minute."
+              : "Changes show on the public menu within a minute. Re-running the menu seed resets price, section, labels and combo contents from the menu data file; photos and descriptions are kept."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2">
@@ -173,6 +191,12 @@ export function MenuItemDialog({
             <Switch id="menu-popular" checked={values.popular} onCheckedChange={(on) => set("popular", on)} />
             <Label htmlFor="menu-popular">Popular choice</Label>
           </div>
+          {isCreate ? (
+            <div className="flex items-center gap-3 sm:col-span-2">
+              <Switch id="menu-in-stock" checked={values.inStock} onCheckedChange={(on) => set("inStock", on)} />
+              <Label htmlFor="menu-in-stock">In stock (off adds it as sold out)</Label>
+            </div>
+          ) : null}
           <fieldset className="grid gap-2 sm:col-span-2">
             <legend className="mb-2 text-sm font-medium">Labels</legend>
             <div className="flex flex-wrap gap-x-6 gap-y-2">
@@ -215,9 +239,9 @@ export function MenuItemDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={save.isPending}>
               Cancel
             </Button>
-            <Button type="submit" disabled={save.isPending || !item}>
+            <Button type="submit" disabled={save.isPending || (isCreate && !restaurantId)}>
               {save.isPending && <Loader2 className="size-4 animate-spin" />}
-              Save changes
+              {isCreate ? "Add item" : "Save changes"}
             </Button>
           </DialogFooter>
         </form>

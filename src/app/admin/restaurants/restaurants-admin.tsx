@@ -320,6 +320,7 @@ function MenuItemToggles({
   const queryClient = useQueryClient();
   const [menu, setMenu] = React.useState<MenuItem[]>(items);
   const [editing, setEditing] = React.useState<MenuItem | null>(null);
+  const [adding, setAdding] = React.useState(false);
 
   // Keep local state in sync when the server-provided list changes.
   const [lastItems, setLastItems] = React.useState<MenuItem[]>(items);
@@ -358,14 +359,11 @@ function MenuItemToggles({
     },
   });
 
-  if (menu.length === 0) {
-    return (
-      <span className="text-sm text-muted-foreground">No menu items</span>
-    );
-  }
-
   return (
     <>
+      {menu.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No menu items</p>
+      ) : null}
       <ul className="space-y-2">
         {menu.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -414,14 +412,33 @@ function MenuItemToggles({
           </li>
         ))}
       </ul>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="mt-3"
+        onClick={() => setAdding(true)}
+      >
+        <Plus className="size-3.5" />
+        Add item
+      </Button>
       <MenuItemDialog
         item={editing}
-        open={editing !== null}
+        restaurantId={restaurantId}
+        defaultCategory={menu.at(-1)?.category}
+        open={editing !== null || adding}
         onOpenChange={(open) => {
-          if (!open) setEditing(null);
+          if (!open) {
+            setEditing(null);
+            setAdding(false);
+          }
         }}
         onSaved={(saved) => {
-          setMenu((current) => current.map((m) => (m.id === saved.id ? saved : m)));
+          setMenu((current) =>
+            current.some((m) => m.id === saved.id)
+              ? current.map((m) => (m.id === saved.id ? saved : m))
+              : [...current, saved],
+          );
           queryClient.invalidateQueries({ queryKey: menuKey(restaurantId) });
         }}
       />
@@ -597,7 +614,7 @@ export function RestaurantsAdmin({
         <div>
           <h1 className="text-2xl font-semibold">Restaurants</h1>
           <p className="text-sm text-muted-foreground">
-            Manage restaurants, mark dishes sold out, and edit each dish&apos;s photo, labels and combo contents.
+            Manage restaurants, add dishes, mark them sold out, and edit each dish&apos;s photo, labels and combo contents.
           </p>
         </div>
         <Button type="button" onClick={() => setCreateOpen(true)}>

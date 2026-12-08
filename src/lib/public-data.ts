@@ -20,14 +20,14 @@ function todayStr() {
   return new Date().toISOString().slice(0, 10);
 }
 
-/** Lowest adult price across active products that is valid today. */
+/** Lowest standard (adult-height) price across active products that is valid today. */
 export function lowestAdultPrice(products: TicketProduct[], today = todayStr()): number | undefined {
   const prices = products
     .filter((product) => product.active)
     .flatMap((product) => product.pricing_tiers)
     .filter(
       (tier) =>
-        tier.category === "ADULT" &&
+        tier.category === "STANDARD" &&
         tier.valid_from <= today &&
         (!tier.valid_to || tier.valid_to >= today),
     )

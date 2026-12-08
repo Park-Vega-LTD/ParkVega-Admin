@@ -70,12 +70,20 @@ export interface Event {
   sessions: EventSession[]
 }
 
+/** Height-based visitor categories: Standard (over 150 cm), Junior (90–150 cm), Toddler (under 90 cm). */
+export type VisitorCategory = 'STANDARD' | 'JUNIOR' | 'TODDLER'
+
 export interface PricingTier {
   id: string
-  category: 'ADULT' | 'CHILD' | 'INFANT'
+  category: VisitorCategory
+  /** Price in naira; 0 is free. */
   price: number
   valid_from: string
+  /** Null means open-ended. */
   valid_to: string | null
+  promo_price: number | null
+  promo_valid_from: string | null
+  promo_valid_to: string | null
 }
 
 export interface TicketProduct {
@@ -110,7 +118,7 @@ export interface Ticket {
   id: string
   booking_id: string
   ticket_code: string
-  visitor_category: 'ADULT' | 'CHILD' | 'INFANT'
+  visitor_category: VisitorCategory
   status: 'ISSUED' | 'CHECKED_IN' | 'CANCELLED'
 }
 

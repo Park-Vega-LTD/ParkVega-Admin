@@ -28,7 +28,7 @@ export default async function AdminTicketProductsPage() {
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">Ticket Products</h1>
         <p className="text-sm text-muted-foreground">
-          Create ticket products and add pricing tiers for each visitor category.
+          Create ticket products and add, edit or remove pricing tiers for each visitor category.
         </p>
       </header>
       <TicketProductsManager initialProducts={products} />
