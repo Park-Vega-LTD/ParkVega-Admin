@@ -30,6 +30,7 @@ const KNOWN_ERRORS = new Set([
   "Incorrect email or password.",
   "This account does not have staff access.",
   "Too many sign-in attempts. Please wait a minute and try again.",
+  "Sign-in is misconfigured on the server. Please contact an administrator.",
 ]);
 const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
 

@@ -1,3 +1,4 @@
+import { jwtVerify } from 'jose'
 import { NextRequest, NextResponse } from 'next/server'
 import { apiHeaders } from '@/lib/forwarded'
 import { API_URL } from '@/lib/api-url'
@@ -11,6 +12,8 @@ interface LoginResponseData {
   refresh_token: string
   expires_in: number
 }
+
+const JWT_SECRET_KEY = new TextEncoder().encode(process.env.JWT_SECRET)
 
 interface RestEnvelope<T> {
   data: T
@@ -69,6 +72,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         body: JSON.stringify({ refresh_token }),
       }).catch(() => undefined)
       return NextResponse.json({ message: 'This account does not have staff access.' }, { status: 403 })
+    }
+
+    // The proxy verifies the access token with JWT_SECRET on every page. If
+    // this console's secret differs from the API's, the token would be
+    // rejected and the editor silently bounced back to /login, so refuse here
+    // with a clear error instead.
+    try {
+      await jwtVerify(access_token, JWT_SECRET_KEY)
+    } catch {
+      console.error(
+        'Login: the API issued a token this console cannot verify. JWT_SECRET must equal the API\'s JWT_SECRET.'
+      )
+      return NextResponse.json(
+        { message: 'Sign-in is misconfigured on the server. Please contact an administrator.' },
+        { status: 500 }
+      )
     }
 
     const response = NextResponse.json({ user }, { status: 200 })
