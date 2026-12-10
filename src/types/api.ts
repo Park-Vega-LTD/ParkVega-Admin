@@ -94,16 +94,41 @@ export interface TicketProduct {
   active: boolean
 }
 
+/** Food pre-ordered with a ticket booking, for pickup on the visit day. */
+export interface BookingFoodOrder {
+  id: string
+  code: string
+  /** "asap" or a full hour such as "13:00". */
+  pickup_time: string
+  /** Food subtotal in naira, included in the booking total. */
+  food_total: number
+  items: Array<{ name: string; quantity: number; unit_price: number }>
+}
+
 export interface Booking {
   id: string
   code: string
   visit_date: string
-  adults: number
-  children: number
+  /** Standard tickets (above 150cm). */
+  standard: number
+  /** Junior tickets (90cm–150cm). */
+  junior: number
+  /** Toddler tickets (under 90cm, free). */
+  toddler: number
   ticket_product_id: string
   ticket_name: string | null
+  /** Standard unit price in naira (the first product's, for mixed bookings). */
   unit_price: number
+  /** Total in naira: tickets + food + cabanas, after any group discount. */
   total: number
+  /** Group discount in naira, already taken off total. */
+  discount: number
+  /** Private cabanas reserved for the visit day. */
+  cabanas: number
+  /** Cabana charge in naira, included in total. */
+  cabana_total: number
+  /** Food added at checkout, or null when none was. */
+  food_order: BookingFoodOrder | null
   status: 'reserved' | 'pending_payment' | 'paid' | 'checked_in' | 'cancelled'
   /** Internal lifecycle state behind `status`, e.g. CONFIRMED or REFUND_PENDING. */
   state?: string

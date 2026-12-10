@@ -165,7 +165,7 @@ export function AdminBookingsTable({ bookings }: { bookings: Booking[] }) {
           if (!open) setSelected(null);
         }}
       >
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           {selected ? (
             <>
               <DialogHeader>
@@ -188,16 +188,58 @@ export function AdminBookingsTable({ bookings }: { bookings: Booking[] }) {
                 <DetailRow label="Ticket">
                   {selected.ticket_name ?? "—"}
                 </DetailRow>
-                <DetailRow label="Adults">{selected.adults}</DetailRow>
-                <DetailRow label="Children">{selected.children}</DetailRow>
+                <DetailRow label="Standard (above 150cm)">{selected.standard ?? 0}</DetailRow>
+                <DetailRow label="Junior (90–150cm)">{selected.junior ?? 0}</DetailRow>
+                <DetailRow label="Toddler (under 90cm)">{selected.toddler ?? 0}</DetailRow>
                 <DetailRow label="Unit price">
                   {formatNaira(selected.unit_price)}
                 </DetailRow>
+                <DetailRow label="Cabanas">
+                  {selected.cabanas > 0
+                    ? `${selected.cabanas} · ${formatNaira(selected.cabana_total)}`
+                    : "None"}
+                </DetailRow>
+                <DetailRow label="Food">
+                  {selected.food_order
+                    ? `${formatNaira(selected.food_order.food_total)} · order ${selected.food_order.code}`
+                    : "None"}
+                </DetailRow>
+                {selected.discount > 0 ? (
+                  <DetailRow label="Group discount">
+                    −{formatNaira(selected.discount)}
+                  </DetailRow>
+                ) : null}
                 <DetailRow label="Total">{formatNaira(selected.total)}</DetailRow>
                 <DetailRow label="Created">
                   {formatDateTime(selected.created_at)}
                 </DetailRow>
               </dl>
+
+              {selected.food_order && selected.food_order.items.length > 0 ? (
+                <section className="mt-4 rounded-lg border border-border p-3">
+                  <h3 className="text-sm font-semibold">
+                    Food order {selected.food_order.code}
+                    <span className="ml-2 font-normal text-muted-foreground">
+                      Pickup{" "}
+                      {selected.food_order.pickup_time === "asap"
+                        ? "as soon as possible"
+                        : `at ${selected.food_order.pickup_time}`}
+                    </span>
+                  </h3>
+                  <ul className="mt-2 space-y-1">
+                    {selected.food_order.items.map((item, i) => (
+                      <li key={`${item.name}-${i}`} className="flex justify-between gap-4 text-sm">
+                        <span>
+                          {item.quantity} × {item.name}
+                        </span>
+                        <span className="tabular-nums">
+                          {formatNaira(item.quantity * item.unit_price)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
             </>
           ) : null}
         </DialogContent>
