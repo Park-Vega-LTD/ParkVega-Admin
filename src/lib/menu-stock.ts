@@ -17,6 +17,14 @@ export function canEditDailyLimit(role: string | null | undefined): boolean {
 }
 
 /**
+ * Whether `role` may delete dishes. The API allows the same roles as for
+ * adding and fully editing them; staff may only toggle availability.
+ */
+export function canDeleteDishes(role: string | null | undefined): boolean {
+  return role != null && STOCK_ROLES.includes(role);
+}
+
+/**
  * Whether the API serving this item knows about daily stock. Older APIs
  * reject unknown fields, so `daily_limit` is only sent when this is true.
  */

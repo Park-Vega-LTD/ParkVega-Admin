@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -16,6 +17,7 @@ import type { MenuItem, Restaurant } from "@/types/api";
 import { clientFetch } from "@/lib/api.client";
 import { cn, formatNaira } from "@/lib/utils";
 import {
+  canDeleteDishes,
   canEditDailyLimit,
   hasDailyStock,
   isSwitchedOn,
@@ -317,7 +319,8 @@ function RestaurantFormDialog({
  * mutation through the BFF data proxy (`PATCH /api/menu-items/:id`) and
  * invalidates `['menu', restaurantId]`, rolling back on failure. The pencil
  * opens {@link MenuItemDialog} for the photo, labels, combo contents, price
- * and the rest. Next to each dish is today's stock, e.g. "12 of 50 left today".
+ * and the rest; the bin (admin and POS) deletes the dish. Next to each dish is
+ * today's stock, e.g. "12 of 50 left today".
  *
  * Validates: Requirements 11.5
  */
@@ -325,10 +328,13 @@ function MenuItemToggles({
   restaurantId,
   items,
   canEditStock,
+  canDelete,
 }: {
   restaurantId: string;
   items: MenuItem[];
   canEditStock: boolean;
+  /** Show each dish's delete button (admin and POS; the API enforces it). */
+  canDelete: boolean;
 }) {
   const queryClient = useQueryClient();
   const [menu, setMenu] = React.useState<MenuItem[]>(items);
@@ -448,6 +454,19 @@ function MenuItemToggles({
               >
                 <Pencil className="size-3.5" />
               </Button>
+              {canDelete ? (
+                <DeleteMenuItemButton
+                  item={item}
+                  onDeleted={() => {
+                    setMenu((current) =>
+                      current.filter((m) => m.id !== item.id),
+                    );
+                    queryClient.invalidateQueries({
+                      queryKey: menuKey(restaurantId),
+                    });
+                  }}
+                />
+              ) : null}
             </li>
           );
         })}
@@ -523,6 +542,79 @@ function keepStock(previous: MenuItem, saved: MenuItem): MenuItem {
     remaining: previous.remaining,
     stock_date: previous.stock_date,
   };
+}
+
+/**
+ * Delete-dish confirmation + mutation.
+ *
+ * Runs `DELETE /api/menu-items/:id` through the BFF data proxy, which also
+ * refreshes the public site's menu. Past food orders keep their own copy of
+ * the dish's name and price, so they are unaffected.
+ */
+function DeleteMenuItemButton({
+  item,
+  onDeleted,
+}: {
+  item: MenuItem;
+  onDeleted: () => void;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = React.useState(false);
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      clientFetch(`/api/menu-items/${item.id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      toast.success(`${item.name} deleted.`);
+      setOpen(false);
+      onDeleted();
+      router.refresh();
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
+    },
+  });
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="size-7"
+        aria-label={`Delete ${item.name}`}
+        onClick={() => setOpen(true)}
+      >
+        <Trash2 className="size-3.5" />
+      </Button>
+      <AlertDialog open={open} onOpenChange={setOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {item.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes the dish from the menu for good and can&apos;t be
+              undone. Past food orders keep their record of it. To take it off
+              sale for now, switch it to sold out instead.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={mutation.isPending}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault();
+                mutation.mutate();
+              }}
+              disabled={mutation.isPending}
+            >
+              {mutation.isPending ? "Deleting…" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
 }
 
 /**
@@ -616,6 +708,7 @@ export function RestaurantsAdmin({
   role: string | null;
 }) {
   const canEditStock = canEditDailyLimit(role);
+  const canDelete = canDeleteDishes(role);
   const [createOpen, setCreateOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<Restaurant | null>(null);
 
@@ -650,6 +743,7 @@ export function RestaurantsAdmin({
             restaurantId={row.id}
             items={row.menu}
             canEditStock={canEditStock}
+            canDelete={canDelete}
           />
         ),
       },
@@ -692,7 +786,7 @@ export function RestaurantsAdmin({
         ),
       },
     ],
-    [canEditStock],
+    [canEditStock, canDelete],
   );
 
   return (
@@ -701,8 +795,8 @@ export function RestaurantsAdmin({
         <div>
           <h1 className="text-2xl font-semibold">Restaurants</h1>
           <p className="text-sm text-muted-foreground">
-            Manage restaurants, add dishes, mark them sold out, and edit each
-            dish&apos;s photo, labels and combo contents.
+            Manage restaurants, add or delete dishes, mark them sold out, and
+            edit each dish&apos;s photo, labels and combo contents.
           </p>
         </div>
         <Button type="button" onClick={() => setCreateOpen(true)}>
