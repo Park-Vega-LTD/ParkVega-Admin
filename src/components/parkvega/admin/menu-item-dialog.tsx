@@ -21,6 +21,12 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { clientFetch } from "@/lib/api.client";
+import {
+  DEFAULT_DAILY_LIMIT,
+  MAX_DAILY_LIMIT,
+  hasDailyStock,
+  parseDailyLimit,
+} from "@/lib/menu-stock";
 import type { MenuItem, MenuItemBadge } from "@/types/api";
 
 /** Labels as the public menu prints them. */
@@ -42,6 +48,8 @@ type Values = {
   inStock: boolean;
   badges: MenuItemBadge[];
   includes: string;
+  /** Empty means no limit. */
+  dailyLimit: string;
 };
 
 function toValues(item: MenuItem | null): Values {
@@ -55,6 +63,11 @@ function toValues(item: MenuItem | null): Values {
     inStock: item?.active ?? true,
     badges: item?.badges ?? [],
     includes: (item?.includes ?? []).join("\n"),
+    dailyLimit: item
+      ? item.daily_limit == null
+        ? ""
+        : String(item.daily_limit)
+      : String(DEFAULT_DAILY_LIMIT),
   };
 }
 
@@ -64,6 +77,10 @@ function toValues(item: MenuItem | null): Values {
  * name, section, price, description, "Popular", the printed labels and what a
  * combo comes with. When editing, sold out is the switch in the menu list;
  * a new item can start sold out.
+ *
+ * The daily limit (most that can be ordered per pickup day) shows only when
+ * `canEditStock` (admin/POS; the API refuses it from staff) and the API
+ * supports daily stock (`stockSupported`; older APIs reject the field).
  */
 export function MenuItemDialog({
   item,
@@ -72,6 +89,8 @@ export function MenuItemDialog({
   open,
   onOpenChange,
   onSaved,
+  canEditStock = false,
+  stockSupported,
 }: {
   item: MenuItem | null;
   /** Restaurant a new item is added to; used when `item` is null. */
@@ -81,11 +100,23 @@ export function MenuItemDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (item: MenuItem) => void;
+  /** The signed-in role may change the daily limit (admin/POS). */
+  canEditStock?: boolean;
+  /**
+   * The API supports daily stock. Defaults to whether `item` carries a
+   * `daily_limit`; pass it for a new item.
+   */
+  stockSupported?: boolean;
 }) {
   const router = useRouter();
   const isCreate = item === null;
+  const showDailyLimit =
+    canEditStock && (stockSupported ?? (item ? hasDailyStock(item) : false));
   const initial = React.useCallback(
-    () => (item ? toValues(item) : { ...toValues(null), category: defaultCategory ?? "" }),
+    () =>
+      item
+        ? toValues(item)
+        : { ...toValues(null), category: defaultCategory ?? "" },
     [item, defaultCategory],
   );
   const [values, setValues] = React.useState(initial);
@@ -99,26 +130,42 @@ export function MenuItemDialog({
     setValues((current) => ({ ...current, [key]: value }));
 
   const save = useMutation({
-    mutationFn: (next: Values) =>
-      clientFetch<MenuItem>(isCreate ? `/api/restaurants/${restaurantId}/menu-items` : `/api/menu-items/${item!.id}`, {
-        method: isCreate ? "POST" : "PATCH",
-        body: JSON.stringify({
-          ...(isCreate ? { active: next.inStock } : {}),
-          name: next.name.trim(),
-          category: next.category.trim(),
-          price: Number(next.price),
-          description: next.description.trim() || null,
-          image_url: next.image_url.trim() || null,
-          popular: next.popular,
-          badges: next.badges,
-          includes: next.includes
-            .split("\n")
-            .map((part) => part.trim())
-            .filter(Boolean),
-        }),
-      }),
+    mutationFn: ({
+      next,
+      dailyLimit,
+    }: {
+      next: Values;
+      dailyLimit?: number | null;
+    }) =>
+      clientFetch<MenuItem>(
+        isCreate
+          ? `/api/restaurants/${restaurantId}/menu-items`
+          : `/api/menu-items/${item!.id}`,
+        {
+          method: isCreate ? "POST" : "PATCH",
+          body: JSON.stringify({
+            ...(isCreate ? { active: next.inStock } : {}),
+            name: next.name.trim(),
+            category: next.category.trim(),
+            price: Number(next.price),
+            description: next.description.trim() || null,
+            image_url: next.image_url.trim() || null,
+            popular: next.popular,
+            badges: next.badges,
+            includes: next.includes
+              .split("\n")
+              .map((part) => part.trim())
+              .filter(Boolean),
+            ...(dailyLimit !== undefined ? { daily_limit: dailyLimit } : {}),
+          }),
+        },
+      ),
     onSuccess: (saved) => {
-      toast.success(isCreate ? `${saved.name} added to the menu.` : `${saved.name} updated.`);
+      toast.success(
+        isCreate
+          ? `${saved.name} added to the menu.`
+          : `${saved.name} updated.`,
+      );
       onSaved(saved);
       router.refresh();
       onOpenChange(false);
@@ -134,7 +181,10 @@ export function MenuItemDialog({
     if (values.price.trim() === "" || !Number.isFinite(price) || price < 0) {
       return void toast.error("Enter a price in naira, e.g. 4500.");
     }
-    save.mutate(values);
+    if (!showDailyLimit) return save.mutate({ next: values });
+    const dailyLimit = parseDailyLimit(values.dailyLimit);
+    if (!dailyLimit.ok) return void toast.error(dailyLimit.error);
+    save.mutate({ next: values, dailyLimit: dailyLimit.value });
   }
 
   function toggleBadge(badge: MenuItemBadge, on: boolean) {
@@ -149,7 +199,9 @@ export function MenuItemDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{item ? `Edit ${item.name}` : "Add menu item"}</DialogTitle>
+          <DialogTitle>
+            {item ? `Edit ${item.name}` : "Add menu item"}
+          </DialogTitle>
           <DialogDescription>
             {isCreate
               ? "The new item goes to the end of the menu and shows on the public menu within a minute."
@@ -159,11 +211,20 @@ export function MenuItemDialog({
         <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-2 sm:col-span-2">
             <Label htmlFor="menu-image">Photo</Label>
-            <MediaField id="menu-image" value={values.image_url} onChange={(url) => set("image_url", url)} />
+            <MediaField
+              id="menu-image"
+              value={values.image_url}
+              onChange={(url) => set("image_url", url)}
+            />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="menu-name">Name</Label>
-            <Input id="menu-name" value={values.name} onChange={(e) => set("name", e.target.value)} maxLength={150} />
+            <Input
+              id="menu-name"
+              value={values.name}
+              onChange={(e) => set("name", e.target.value)}
+              maxLength={150}
+            />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="menu-category">Menu section</Label>
@@ -188,13 +249,47 @@ export function MenuItemDialog({
             />
           </div>
           <div className="flex items-center gap-3 self-end pb-2">
-            <Switch id="menu-popular" checked={values.popular} onCheckedChange={(on) => set("popular", on)} />
+            <Switch
+              id="menu-popular"
+              checked={values.popular}
+              onCheckedChange={(on) => set("popular", on)}
+            />
             <Label htmlFor="menu-popular">Popular choice</Label>
           </div>
+          {showDailyLimit ? (
+            <div className="grid gap-2">
+              <Label htmlFor="menu-daily-limit">Daily limit</Label>
+              <Input
+                id="menu-daily-limit"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={MAX_DAILY_LIMIT}
+                step={1}
+                value={values.dailyLimit}
+                onChange={(e) => set("dailyLimit", e.target.value)}
+                placeholder="No limit"
+                aria-describedby="menu-daily-limit-help"
+              />
+              <p
+                id="menu-daily-limit-help"
+                className="text-xs text-muted-foreground"
+              >
+                Most that can be ordered per pickup day; it shows as sold out
+                for the day once reached. Leave empty for no limit.
+              </p>
+            </div>
+          ) : null}
           {isCreate ? (
             <div className="flex items-center gap-3 sm:col-span-2">
-              <Switch id="menu-in-stock" checked={values.inStock} onCheckedChange={(on) => set("inStock", on)} />
-              <Label htmlFor="menu-in-stock">In stock (off adds it as sold out)</Label>
+              <Switch
+                id="menu-in-stock"
+                checked={values.inStock}
+                onCheckedChange={(on) => set("inStock", on)}
+              />
+              <Label htmlFor="menu-in-stock">
+                In stock (off adds it as sold out)
+              </Label>
             </div>
           ) : null}
           <fieldset className="grid gap-2 sm:col-span-2">
@@ -214,7 +309,9 @@ export function MenuItemDialog({
             </div>
           </fieldset>
           <div className="grid gap-2 sm:col-span-2">
-            <Label htmlFor="menu-includes">Comes with (combos only, one per line)</Label>
+            <Label htmlFor="menu-includes">
+              Comes with (combos only, one per line)
+            </Label>
             <Textarea
               id="menu-includes"
               rows={4}
@@ -222,7 +319,9 @@ export function MenuItemDialog({
               onChange={(e) => set("includes", e.target.value)}
               placeholder={"Burger Max\n4 wings\nChips\nSoda"}
             />
-            <p className="text-xs text-muted-foreground">Leave empty for a single dish or drink.</p>
+            <p className="text-xs text-muted-foreground">
+              Leave empty for a single dish or drink.
+            </p>
           </div>
           <div className="grid gap-2 sm:col-span-2">
             <Label htmlFor="menu-description">Description</Label>
@@ -236,10 +335,18 @@ export function MenuItemDialog({
             />
           </div>
           <DialogFooter className="sm:col-span-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={save.isPending}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={save.isPending}
+            >
               Cancel
             </Button>
-            <Button type="submit" disabled={save.isPending || (isCreate && !restaurantId)}>
+            <Button
+              type="submit"
+              disabled={save.isPending || (isCreate && !restaurantId)}
+            >
               {save.isPending && <Loader2 className="size-4 animate-spin" />}
               {isCreate ? "Add item" : "Save changes"}
             </Button>

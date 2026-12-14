@@ -3,6 +3,7 @@ import { unstable_rethrow } from "next/navigation";
 
 import type { MenuItem, Restaurant } from "@/types/api";
 import { serverFetch } from "@/lib/api.server";
+import { getSessionRole } from "@/lib/session";
 
 import {
   RestaurantsAdmin,
@@ -28,11 +29,15 @@ export const dynamic = "force-dynamic";
  * BFF data proxy.
  */
 export default async function AdminRestaurantsPage() {
-  const restaurants = await serverFetch<Restaurant[]>("/restaurants");
+  const [restaurants, role] = await Promise.all([
+    serverFetch<Restaurant[]>("/restaurants"),
+    getSessionRole(),
+  ]);
 
   const withMenus: RestaurantWithMenu[] = await Promise.all(
     restaurants.map(async (restaurant) => {
       try {
+        // No `?date=`: the API counts each dish's stock for today in the park.
         const menu = await serverFetch<MenuItem[]>(
           `/restaurants/${restaurant.id}/menu`,
         );
@@ -45,5 +50,5 @@ export default async function AdminRestaurantsPage() {
     }),
   );
 
-  return <RestaurantsAdmin restaurants={withMenus} />;
+  return <RestaurantsAdmin restaurants={withMenus} role={role} />;
 }

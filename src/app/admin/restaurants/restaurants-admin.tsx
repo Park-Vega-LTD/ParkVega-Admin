@@ -14,7 +14,14 @@ import {
 
 import type { MenuItem, Restaurant } from "@/types/api";
 import { clientFetch } from "@/lib/api.client";
-import { formatNaira } from "@/lib/utils";
+import { cn, formatNaira } from "@/lib/utils";
+import {
+  canEditDailyLimit,
+  hasDailyStock,
+  isSwitchedOn,
+  stockLabel,
+  type StockTone,
+} from "@/lib/menu-stock";
 import {
   AdminTable,
   type AdminColumn,
@@ -263,7 +270,10 @@ function RestaurantFormDialog({
                 <FormItem>
                   <FormLabel>Dietary info</FormLabel>
                   <FormControl>
-                    <Input placeholder="Vegetarian & halal options" {...field} />
+                    <Input
+                      placeholder="Vegetarian & halal options"
+                      {...field}
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -301,21 +311,24 @@ function RestaurantFormDialog({
 /**
  * Menu items for a single restaurant.
  *
- * Each switch marks an item in stock / sold out by optimistically flipping
- * its `active` flag, then runs a
+ * Each switch marks an item available / sold out by optimistically flipping
+ * it (the switch reads `manually_sold_out`, so a dish that is only full for
+ * today still shows as on), then runs a
  * mutation through the BFF data proxy (`PATCH /api/menu-items/:id`) and
  * invalidates `['menu', restaurantId]`, rolling back on failure. The pencil
  * opens {@link MenuItemDialog} for the photo, labels, combo contents, price
- * and the rest.
+ * and the rest. Next to each dish is today's stock, e.g. "12 of 50 left today".
  *
  * Validates: Requirements 11.5
  */
 function MenuItemToggles({
   restaurantId,
   items,
+  canEditStock,
 }: {
   restaurantId: string;
   items: MenuItem[];
+  canEditStock: boolean;
 }) {
   const queryClient = useQueryClient();
   const [menu, setMenu] = React.useState<MenuItem[]>(items);
@@ -343,7 +356,7 @@ function MenuItemToggles({
     onMutate: ({ item, active }) => {
       const previous = menu;
       setMenu((current) =>
-        current.map((m) => (m.id === item.id ? { ...m, active } : m)),
+        current.map((m) => (m.id === item.id ? withSwitch(m, active) : m)),
       );
       return { previous };
     },
@@ -365,52 +378,79 @@ function MenuItemToggles({
         <p className="text-sm text-muted-foreground">No menu items</p>
       ) : null}
       <ul className="space-y-2">
-        {menu.map((item) => (
-          <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <Switch
-              aria-label={`${item.name} in stock`}
-              checked={item.active}
-              disabled={mutation.isPending}
-              onCheckedChange={(active) => mutation.mutate({ item, active })}
-            />
-            <span className="text-sm">{item.name}</span>
-            {/* Switched-off items show as "Sold out" on the public menu and can't be ordered. */}
-            <span className={item.active ? "text-xs font-semibold text-primary-ink" : "text-xs font-semibold text-destructive"}>
-              {item.active ? "In stock" : "Sold out"}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {formatNaira(item.price)}
-            </span>
-            {item.image_url ? (
-              <ImageIcon className="size-3.5 text-muted-foreground" aria-label="Has a photo" />
-            ) : null}
-            {item.popular ? (
-              <Badge variant="secondary" className="text-[10px]">
-                Popular
-              </Badge>
-            ) : null}
-            {(item.badges ?? []).map((badge) => (
-              <Badge key={badge} variant="outline" className="text-[10px]">
-                {BADGE_LABELS[badge] ?? badge}
-              </Badge>
-            ))}
-            {(item.includes ?? []).length > 0 ? (
-              <Badge variant="outline" className="text-[10px]">
-                Combo · {item.includes.length}
-              </Badge>
-            ) : null}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-7"
-              aria-label={`Edit ${item.name}`}
-              onClick={() => setEditing(item)}
+        {menu.map((item) => {
+          const on = isSwitchedOn(item);
+          const stock = on ? stockLabel(item) : null;
+          return (
+            <li
+              key={item.id}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1"
             >
-              <Pencil className="size-3.5" />
-            </Button>
-          </li>
-        ))}
+              <Switch
+                aria-label={`${item.name} available`}
+                checked={on}
+                disabled={mutation.isPending}
+                onCheckedChange={(active) => mutation.mutate({ item, active })}
+              />
+              <span className="text-sm">{item.name}</span>
+              {/* Switched-off items show as "Sold out" on the public menu and can't be ordered. */}
+              {stock ? (
+                <span
+                  className={cn(
+                    "text-xs font-semibold",
+                    STOCK_TONE[stock.tone],
+                  )}
+                >
+                  {stock.text}
+                </span>
+              ) : (
+                <span
+                  className={
+                    on
+                      ? "text-xs font-semibold text-primary-ink"
+                      : "text-xs font-semibold text-destructive"
+                  }
+                >
+                  {on ? "In stock" : "Sold out"}
+                </span>
+              )}
+              <span className="text-xs text-muted-foreground">
+                {formatNaira(item.price)}
+              </span>
+              {item.image_url ? (
+                <ImageIcon
+                  className="size-3.5 text-muted-foreground"
+                  aria-label="Has a photo"
+                />
+              ) : null}
+              {item.popular ? (
+                <Badge variant="secondary" className="text-[10px]">
+                  Popular
+                </Badge>
+              ) : null}
+              {(item.badges ?? []).map((badge) => (
+                <Badge key={badge} variant="outline" className="text-[10px]">
+                  {BADGE_LABELS[badge] ?? badge}
+                </Badge>
+              ))}
+              {(item.includes ?? []).length > 0 ? (
+                <Badge variant="outline" className="text-[10px]">
+                  Combo · {item.includes.length}
+                </Badge>
+              ) : null}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-7"
+                aria-label={`Edit ${item.name}`}
+                onClick={() => setEditing(item)}
+              >
+                <Pencil className="size-3.5" />
+              </Button>
+            </li>
+          );
+        })}
       </ul>
       <Button
         type="button"
@@ -426,6 +466,8 @@ function MenuItemToggles({
         item={editing}
         restaurantId={restaurantId}
         defaultCategory={menu.at(-1)?.category}
+        canEditStock={canEditStock}
+        stockSupported={menu.length > 0 && menu.every(hasDailyStock)}
         open={editing !== null || adding}
         onOpenChange={(open) => {
           if (!open) {
@@ -436,7 +478,9 @@ function MenuItemToggles({
         onSaved={(saved) => {
           setMenu((current) =>
             current.some((m) => m.id === saved.id)
-              ? current.map((m) => (m.id === saved.id ? saved : m))
+              ? current.map((m) =>
+                  m.id === saved.id ? keepStock(m, saved) : m,
+                )
               : [...current, saved],
           );
           queryClient.invalidateQueries({ queryKey: menuKey(restaurantId) });
@@ -444,6 +488,41 @@ function MenuItemToggles({
       />
     </>
   );
+}
+
+/** Text colour for each stock line tone. */
+const STOCK_TONE: Record<StockTone, string> = {
+  ok: "text-primary-ink",
+  low: "text-amber-600",
+  out: "text-destructive",
+  muted: "text-muted-foreground",
+};
+
+/** The item with its availability switch flipped, as the API would report it. */
+function withSwitch(item: MenuItem, on: boolean): MenuItem {
+  if (item.manually_sold_out === undefined) return { ...item, active: on };
+  return {
+    ...item,
+    manually_sold_out: !on,
+    active: on && item.remaining !== 0,
+  };
+}
+
+/**
+ * An edited item as the PATCH returned it, keeping today's count from before
+ * when the limit did not change (the PATCH response has no day's count; the
+ * page refresh after saving brings the fresh one).
+ */
+function keepStock(previous: MenuItem, saved: MenuItem): MenuItem {
+  if (saved.stock_date != null || saved.daily_limit !== previous.daily_limit) {
+    return saved;
+  }
+  return {
+    ...saved,
+    active: previous.active,
+    remaining: previous.remaining,
+    stock_date: previous.stock_date,
+  };
 }
 
 /**
@@ -530,9 +609,13 @@ function DeleteRestaurantButton({ restaurant }: { restaurant: Restaurant }) {
  */
 export function RestaurantsAdmin({
   restaurants,
+  role,
 }: {
   restaurants: RestaurantWithMenu[];
+  /** Signed-in console role; only admin/POS may set dishes' daily limits. */
+  role: string | null;
 }) {
+  const canEditStock = canEditDailyLimit(role);
   const [createOpen, setCreateOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<Restaurant | null>(null);
 
@@ -563,7 +646,11 @@ export function RestaurantsAdmin({
         id: "menu",
         header: "Menu items",
         cell: (row) => (
-          <MenuItemToggles restaurantId={row.id} items={row.menu} />
+          <MenuItemToggles
+            restaurantId={row.id}
+            items={row.menu}
+            canEditStock={canEditStock}
+          />
         ),
       },
       {
@@ -605,7 +692,7 @@ export function RestaurantsAdmin({
         ),
       },
     ],
-    [],
+    [canEditStock],
   );
 
   return (
@@ -614,7 +701,8 @@ export function RestaurantsAdmin({
         <div>
           <h1 className="text-2xl font-semibold">Restaurants</h1>
           <p className="text-sm text-muted-foreground">
-            Manage restaurants, add dishes, mark them sold out, and edit each dish&apos;s photo, labels and combo contents.
+            Manage restaurants, add dishes, mark them sold out, and edit each
+            dish&apos;s photo, labels and combo contents.
           </p>
         </div>
         <Button type="button" onClick={() => setCreateOpen(true)}>
