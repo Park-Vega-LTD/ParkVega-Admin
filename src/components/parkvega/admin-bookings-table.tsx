@@ -107,6 +107,12 @@ export function AdminBookingsTable({ bookings }: { bookings: Booking[] }) {
       cell: (row) => formatDate(row.visit_date),
     },
     {
+      id: "created_at",
+      header: "Booked on",
+      className: "text-muted-foreground",
+      cell: (row) => formatDateTime(row.created_at),
+    },
+    {
       id: "full_name",
       header: "Full name",
       cell: (row) => row.full_name,
