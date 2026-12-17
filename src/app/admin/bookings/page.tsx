@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { AdminBookingsTable } from "@/components/parkvega/admin-bookings-table";
+import { BulkDeleteBookings } from "@/components/parkvega/admin/bulk-delete-bookings";
 import { serverFetch } from "@/lib/api.server";
 import { requireAccess } from "@/lib/session";
 import type { Booking } from "@/types/api";
@@ -48,6 +49,9 @@ export default async function AdminBookingsPage() {
           detail.
         </p>
       </header>
+
+      {/* TEMPORARY superadmin tool; switch off in bulk-delete-bookings.tsx. */}
+      {role === "superadmin" ? <BulkDeleteBookings /> : null}
 
       <AdminBookingsTable
         bookings={bookings}

@@ -757,7 +757,7 @@ function ExportCard({ from, to, interval, disabled }: { from: string; to: string
     setError(null);
     try {
       const file = await clientFetch<{ filename: string; csv?: string; pdf?: string }>(
-        `/api/admin/analytics/export?report=${report}&format=${format}&from=${from}&to=${to}&interval=${interval}`,
+        `/api/admin/analytics/export?report=${report}${format === "pdf" ? "&format=pdf" : ""}&from=${from}&to=${to}&interval=${interval}`,
       );
       const blob =
         format === "pdf"
