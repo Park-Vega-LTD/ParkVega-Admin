@@ -98,6 +98,8 @@ export interface TicketProduct {
 export interface BookingFoodOrder {
   id: string
   code: string
+  /** Kitchen progress: placed, preparing, ready, collected (served) or cancelled. */
+  status?: string
   /** "asap" or a full hour such as "13:00". */
   pickup_time: string
   /** Food subtotal in naira, included in the booking total. */

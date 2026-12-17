@@ -16,6 +16,7 @@ import {
   type AdminColumn,
   type AdminMutationConfig,
 } from "@/components/parkvega/admin-table";
+import { BookingActions } from "@/components/parkvega/admin/booking-actions";
 import { formatNaira } from "@/lib/utils";
 import type { Booking } from "@/types/api";
 
@@ -91,8 +92,31 @@ function DetailRow({
  * so a no-op-safe config is supplied (no interactive cell ever calls `mutate`).
  * Each row exposes a "View" action button that opens the shadcn `Dialog`.
  */
-export function AdminBookingsTable({ bookings }: { bookings: Booking[] }) {
+export function AdminBookingsTable({
+  bookings: initialBookings,
+  canDelete = false,
+}: {
+  bookings: Booking[];
+  /** Admins (not point of sale) see the temporary Delete button. */
+  canDelete?: boolean;
+}) {
+  const [bookings, setBookings] = React.useState(initialBookings);
   const [selected, setSelected] = React.useState<Booking | null>(null);
+  // A server refresh brings a new list: start again from it.
+  const [source, setSource] = React.useState(initialBookings);
+  if (source !== initialBookings) {
+    setSource(initialBookings);
+    setBookings(initialBookings);
+  }
+
+  const replaceBooking = (next: Booking) => {
+    setBookings((list) => list.map((b) => (b.id === next.id ? next : b)));
+    setSelected(next);
+  };
+  const removeBooking = (id: string) => {
+    setBookings((list) => list.filter((b) => b.id !== id));
+    setSelected(null);
+  };
 
   const columns: AdminColumn<Booking>[] = [
     {
@@ -246,6 +270,14 @@ export function AdminBookingsTable({ bookings }: { bookings: Booking[] }) {
                   </ul>
                 </section>
               ) : null}
+
+              <BookingActions
+                key={selected.id}
+                booking={selected}
+                canDelete={canDelete}
+                onChanged={replaceBooking}
+                onDeleted={removeBooking}
+              />
             </>
           ) : null}
         </DialogContent>

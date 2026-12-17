@@ -31,7 +31,7 @@ export function generateMetadata(): Metadata {
  */
 export default async function AdminBookingsPage() {
   // Customer booking data: admin and point of sale only.
-  await requireAccess("/admin/bookings");
+  const role = await requireAccess("/admin/bookings");
 
   const bookings = await serverFetch<Booking[]>("/bookings", {
     cache: "no-store",
@@ -49,7 +49,10 @@ export default async function AdminBookingsPage() {
         </p>
       </header>
 
-      <AdminBookingsTable bookings={bookings} />
+      <AdminBookingsTable
+        bookings={bookings}
+        canDelete={role === "admin" || role === "superadmin"}
+      />
     </section>
   );
 }

@@ -35,6 +35,7 @@ import { Logo } from "@/components/parkvega/logo";
 import { SignOutButton } from "@/components/parkvega/sign-out-button";
 import { PUBLIC_SITE_URL } from "@/lib/public-site";
 import { canAccess } from "@/lib/roles";
+import { BookingAlerts } from "@/components/parkvega/admin/booking-alerts";
 import { cn } from "@/lib/utils";
 
 type NavItem = { label: string; href: string; icon: LucideIcon };
@@ -260,6 +261,7 @@ export function AdminTopBar({ role }: { role: string | null }) {
         </nav>
 
         <div className={cn("flex shrink-0 items-center gap-2", PUBLIC_SITE_URL ? "ml-auto" : "ml-auto")}>
+          {canAccess(role, "/admin/bookings") ? <BookingAlerts /> : null}
           {PUBLIC_SITE_URL ? (
             <a
               href={PUBLIC_SITE_URL}

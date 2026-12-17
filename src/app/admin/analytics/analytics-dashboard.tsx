@@ -734,23 +734,36 @@ function TrackedCard() {
 const EXPORTS: { report: AnalyticsExportReport; label: string; detail: string }[] = [
   { report: "timeseries", label: "Revenue by period", detail: "Paid, refunded, net, bookings, tickets" },
   { report: "products", label: "Tickets by product", detail: "Adults, children, bookings, revenue" },
-  { report: "bookings", label: "Paid bookings", detail: "Code, paid at, visit date, amount (no contact details)" },
-  { report: "enquiries", label: "Group enquiries", detail: "Received, type, date, group size, status" },
+  { report: "bookings", label: "Paid bookings", detail: "Code, customer name, email, phone, paid at, visit date, amount" },
+  { report: "enquiries", label: "Group enquiries", detail: "Received, type, name, email, WhatsApp, date, group size, status" },
   { report: "attribution", label: "Bookings by channel", detail: "Last-touch channel estimate: bookings, revenue, enquiries" },
 ];
 
+type ExportFormat = "csv" | "pdf";
+
+function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
 function ExportCard({ from, to, interval, disabled }: { from: string; to: string; interval: AnalyticsInterval; disabled: boolean }) {
-  const [busy, setBusy] = React.useState<AnalyticsExportReport | null>(null);
+  const [busy, setBusy] = React.useState<`${AnalyticsExportReport}:${ExportFormat}` | null>(null);
   const [error, setError] = React.useState<unknown>(null);
 
-  async function download(report: AnalyticsExportReport) {
-    setBusy(report);
+  async function download(report: AnalyticsExportReport, format: ExportFormat) {
+    setBusy(`${report}:${format}`);
     setError(null);
     try {
-      const file = await clientFetch<{ filename: string; csv: string }>(
-        `/api/admin/analytics/export?report=${report}&from=${from}&to=${to}&interval=${interval}`,
+      const file = await clientFetch<{ filename: string; csv?: string; pdf?: string }>(
+        `/api/admin/analytics/export?report=${report}&format=${format}&from=${from}&to=${to}&interval=${interval}`,
       );
-      const url = URL.createObjectURL(new Blob([file.csv], { type: "text/csv;charset=utf-8" }));
+      const blob =
+        format === "pdf"
+          ? new Blob([base64ToBytes(file.pdf ?? "")], { type: "application/pdf" })
+          : new Blob([file.csv ?? ""], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
       link.download = file.filename;
@@ -766,28 +779,40 @@ function ExportCard({ from, to, interval, disabled }: { from: string; to: string
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Download (CSV)</CardTitle>
+        <CardTitle>Download</CardTitle>
         <CardDescription>
-          For the dates above ({longDate(from)} – {longDate(to)}). Opens in Excel or Google Sheets.
+          For the dates above ({longDate(from)} – {longDate(to)}). CSV opens in Excel or Google Sheets; PDF is ready to print or share.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {EXPORTS.map((item) => (
-            <Button
-              key={item.report}
-              type="button"
-              variant="outline"
-              disabled={disabled || busy !== null}
-              onClick={() => void download(item.report)}
-              className="h-auto flex-col items-start gap-1 whitespace-normal p-4 text-left"
-            >
-              <span className="flex items-center gap-2 font-semibold">
-                {busy === item.report ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}
-                {item.label}
-              </span>
-              <span className="text-xs font-normal text-muted-foreground">{item.detail}</span>
-            </Button>
+            <div key={item.report} className="flex flex-col gap-3 rounded-xl border border-border p-4">
+              <div>
+                <p className="font-semibold text-foreground">{item.label}</p>
+                <p className="text-xs text-muted-foreground">{item.detail}</p>
+              </div>
+              <div className="mt-auto flex gap-2">
+                {(["csv", "pdf"] as const).map((format) => (
+                  <Button
+                    key={format}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={disabled || busy !== null}
+                    onClick={() => void download(item.report, format)}
+                    aria-label={`Download ${item.label} as ${format.toUpperCase()}`}
+                  >
+                    {busy === `${item.report}:${format}` ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Download className="size-4" aria-hidden="true" />
+                    )}
+                    {format.toUpperCase()}
+                  </Button>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
         {error ? <LoadError error={error} /> : null}
